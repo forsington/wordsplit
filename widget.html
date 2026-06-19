@@ -1,0 +1,233 @@
+<div id="ws">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&display=swap');
+#ws {
+  font-family: 'Merriweather', Georgia, serif;
+  max-width: 600px;
+  margin: 2rem auto;
+  color: #000;
+}
+#ws .ws-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 1rem;
+}
+#ws input {
+  flex: 1;
+  padding: 10px 14px;
+  font-size: 1rem;
+  border: 1.5px solid #e5e5e5;
+  border-radius: 8px;
+  outline: none;
+  font-family: inherit;
+  background: #fff;
+  color: #000;
+}
+#ws input:focus { border-color: #d8ae04; }
+#ws button {
+  padding: 10px 24px;
+  background: #d8ae04;
+  color: #000;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 700;
+}
+#ws button:hover { background: #c49d00; }
+#ws .ws-card {
+  border: 1.5px solid #ececec;
+  border-radius: 12px;
+  padding: 1.5rem;
+  background: #fff;
+}
+#ws .ws-word {
+  font-size: 1.5rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 1.25rem;
+  font-family: 'Courier New', monospace;
+  color: #000;
+}
+#ws .ws-split {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+#ws .ws-group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#ws .ws-tiles { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+#ws .ws-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #fafafa;
+  border: 1.5px solid #e5e5e5;
+  border-radius: 6px;
+  padding: 7px 9px;
+  min-width: 34px;
+}
+#ws .ws-tile-letter {
+  font-family: 'Courier New', monospace;
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 1;
+  color: #000;
+}
+#ws .ws-tile-val {
+  font-size: 0.6rem;
+  color: #888;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+#ws .ws-sum {
+  font-size: 0.8rem;
+  color: #000;
+  font-weight: 700;
+}
+#ws .ws-slash { font-size: 1.8rem; color: #d1d5db; font-weight: 700; line-height: 1; }
+#ws .ws-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+#ws .ws-badge {
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 20px;
+  white-space: nowrap;
+  color: #fff;
+}
+#ws .ws-desc { font-size: 0.85rem; color: #555; line-height: 1.4; }
+#ws .ws-no-split { color: #999; font-size: 0.9rem; padding: 0.25rem 0 1rem; }
+#ws .s0 .ws-badge { background: #9ca3af; }
+#ws .s0 { background: #f9fafb; }
+#ws .s1 .ws-badge { background: #d8ae04; }
+#ws .s1 { background: #fdf8e3; }
+#ws .s2 .ws-badge { background: #16a34a; }
+#ws .s2 { background: #f0fdf4; }
+#ws .s3 .ws-badge { background: #7c3aed; }
+#ws .s3 { background: #f5f1fe; }
+</style>
+
+<div class="ws-row">
+  <input id="ws-input" type="text" placeholder="enter a word…" maxlength="20" spellcheck="false" autocomplete="off" />
+  <button id="ws-btn">Split</button>
+</div>
+<div id="ws-result"></div>
+
+<script>
+(function () {
+  function clean(s) { return s.toLowerCase().replace(/[^a-z]/g, ''); }
+  function v(c) { return c.charCodeAt(0) - 96; }
+  function wordVal(w) { return [...w].reduce((s, c) => s + v(c), 0); }
+
+  function findSubset(values, target, size) {
+    const n = values.length;
+    for (let mask = 1; mask < (1 << n) - 1; mask++) {
+      let total = 0, count = 0;
+      for (let i = 0; i < n; i++) if (mask & (1 << i)) { total += values[i]; count++; }
+      if (total === target && (size === -1 || count === size)) return mask;
+    }
+    return -1;
+  }
+
+  function splitByMask(word, mask) {
+    let l = '', r = '';
+    for (let i = 0; i < word.length; i++)
+      (mask & (1 << i)) ? (l += word[i]) : (r += word[i]);
+    return [l, r];
+  }
+
+  function sortDesc(w) { return [...w].sort((a, b) => v(b) - v(a)).join(''); }
+  function sortAsc(w) { return [...w].sort((a, b) => v(a) - v(b)).join(''); }
+  function isSortedDesc(w) { for (let i = 1; i < w.length; i++) if (v(w[i]) > v(w[i-1])) return false; return true; }
+  function isSortedAsc(w) { for (let i = 1; i < w.length; i++) if (v(w[i]) < v(w[i-1])) return false; return true; }
+
+  function scoreWord(word) {
+    const values = [...word].map(v);
+    const total = values.reduce((a, b) => a + b, 0);
+    const out = { word, score: 0, left: '', right: '', lv: 0, rv: 0 };
+    if (word.length < 2 || total % 2 !== 0) return out;
+    const target = total / 2;
+
+    if (word.length % 2 === 0) {
+      const mid = word.length / 2;
+      const l = word.slice(0, mid), r = word.slice(mid);
+      const lv = wordVal(l), rv = wordVal(r);
+      if (lv === rv && isSortedDesc(l) && isSortedAsc(r))
+        return { word, score: 3, left: l, right: r, lv, rv };
+    }
+
+    const m1 = findSubset(values, target, -1);
+    if (m1 === -1) return out;
+    let [l, r] = splitByMask(word, m1);
+    out.left = sortDesc(l); out.right = sortAsc(r);
+    out.lv = wordVal(l); out.rv = wordVal(r);
+    out.score = 1;
+
+    if (word.length % 2 === 0) {
+      const m2 = findSubset(values, target, word.length / 2);
+      if (m2 !== -1) {
+        [l, r] = splitByMask(word, m2);
+        out.left = sortDesc(l); out.right = sortAsc(r);
+        out.lv = wordVal(l); out.rv = wordVal(r);
+        out.score = 2;
+      }
+    }
+    return out;
+  }
+
+  const LABELS = ['No split', 'Split found', 'Equal split', 'Perfect'];
+  const DESCS = [
+    'The letters cannot be divided into two groups of equal value.',
+    'The letters can be split into two equal-value groups (unequal sizes).',
+    'Equal-value split with the same number of letters on each side.',
+    'Already in final form — no rearrangement needed.'
+  ];
+
+  function tiles(word) {
+    return [...word].map(c =>
+      `<div class="ws-tile"><span class="ws-tile-letter">${c}</span><span class="ws-tile-val">${v(c)}</span></div>`
+    ).join('');
+  }
+
+  function render(r) {
+    const splitHtml = r.score > 0
+      ? `<div class="ws-split">
+           <div class="ws-group"><div class="ws-tiles">${tiles(r.left)}</div><div class="ws-sum">= ${r.lv}</div></div>
+           <div class="ws-slash">/</div>
+           <div class="ws-group"><div class="ws-tiles">${tiles(r.right)}</div><div class="ws-sum">= ${r.rv}</div></div>
+         </div>`
+      : `<div class="ws-no-split">No equal split possible.</div>`;
+
+    return `<div class="ws-card">
+      <div class="ws-word">${r.word}</div>
+      ${splitHtml}
+      <div class="ws-badge-row s${r.score}">
+        <span class="ws-badge">Score ${r.score} — ${LABELS[r.score]}</span>
+        <span class="ws-desc">${DESCS[r.score]}</span>
+      </div>
+    </div>`;
+  }
+
+  function run() {
+    const word = clean(document.getElementById('ws-input').value);
+    const el = document.getElementById('ws-result');
+    el.innerHTML = word ? render(scoreWord(word)) : '';
+  }
+
+  document.getElementById('ws-btn').addEventListener('click', run);
+  document.getElementById('ws-input').addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
+})();
+</script>
+</div>
